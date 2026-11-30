@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <cctype>
 #include <fstream>
+#include <unistd.h>
 
 namespace fs = std::filesystem;
 
