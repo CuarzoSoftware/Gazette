@@ -1,0 +1,21 @@
+[Unit]
+Description=Cuarzo notifications
+Documentation=https://github.com/CuarzoSoftware/Gazette
+# Started by Crystals once it's up, stopped with the session (see cuarzo-session)
+PartOf=cuarzo-session.target
+After=graphical-session.target
+# Crashing over and over: given up
+StartLimitIntervalSec=30
+StartLimitBurst=5
+
+[Service]
+Type=exec
+ExecStart=@BINDIR@/cz-gazette
+# The session's environment (Crystals writes it). Without a session there's none: not started
+EnvironmentFile=%t/cuarzo-session.env
+Restart=on-failure
+RestartSec=200ms
+# What it launched (apps, the lock screen) keeps running
+KillMode=process
+TimeoutStopSec=5
+Slice=session.slice

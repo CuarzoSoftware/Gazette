@@ -8,7 +8,7 @@
 
 > This project is part of the [Cuarzo Framework](https://github.com/CuarzoSoftware/Cuarzo). Follow the instructions there to build and install it.
 
-The notifications daemon of Cuarzo OS (`cz-gazette`), built on Marco and Kay, like macOS's notifications. Crystals launches it with the rest of the desktop.
+The notifications daemon of Cuarzo OS (`cz-gazette`), built on Marco and Kay, like macOS's notifications. Crystals starts it with the rest of the desktop (`cz-gazette.service`).
 
 - **Banners:** new notifications slide in at the top right of the screen, below the menu bar. Each shows the app's icon and name, the summary, a few lines of the body, an image if the app sends one, and up to three action buttons. They leave after 5 seconds, or after the app's `expire_timeout`. Critical ones and those with an `expire_timeout` of 0 stay until closed. Hovering them keeps them on screen.
 - **Notification center:** slides in from the right edge of the screen. It has the Do Not Disturb toggle, Clear All, and every notification, newest first, in a scrollable list. Clicking outside it or pressing Escape hides it. Firmament's notifications button (at the right end of the menu bar) toggles it.

@@ -33,3 +33,13 @@ executable(
         cz_services_dep
     ],
     install : true)
+
+# The systemd user service (see data/cz-gazette.service.in)
+service_conf = configuration_data()
+service_conf.set('BINDIR', get_option('prefix') / get_option('bindir'))
+
+configure_file(
+    input : 'data/cz-gazette.service.in',
+    output : 'cz-gazette.service',
+    configuration : service_conf,
+    install_dir : get_option('prefix') / 'lib' / 'systemd' / 'user')
