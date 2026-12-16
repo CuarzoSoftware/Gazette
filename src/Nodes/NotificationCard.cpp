@@ -6,7 +6,6 @@
 #include <CZ/Core/Events/CZPointerEnterEvent.h>
 #include <CZ/Core/Events/CZPointerLeaveEvent.h>
 #include <linux/input-event-codes.h>
-#include <sstream>
 
 static constexpr SkScalar Padding { 12.f };
 static constexpr SkScalar IconSize { 36.f };
@@ -26,148 +25,20 @@ static void Later(std::function<void()> f) noexcept
     CZTimer::OneShot(0, [f = std::move(f)](CZTimer*){ f(); });
 }
 
-static void Passive(AKNode &node) noexcept
-{
-    const SkRegion empty;
-    node.setInputRegion(&empty);
-}
-
 static void SetupText(AKText &text, SkScalar size, SkFontStyle::Weight weight, CZAdaptiveColor color) noexcept
 {
-    Passive(text);
+    text.setPassive();
     text.setFontSize(size);
     text.setFontStyle(SkFontStyle(weight, SkFontStyle::kNormal_Width, SkFontStyle::kUpright_Slant));
     text.setTextColor(color);
 }
 
-// Width of @p text drawn like @p style (an AKText off-screen)
-static SkScalar TextWidth(const AKText &style, const std::string &text) noexcept
+// @p text without the blank lines (and spaces) around it
+static std::string Trimmed(const std::string &text) noexcept
 {
-    static AKText measure { "" };
-    measure.setFontSize(style.fontSize());
-    measure.setFontStyle(style.fontStyle());
-
-    if (text.empty())
-        return 0.f;
-
-    measure.setText(text);
-    return measure.layout().width().value;
-}
-
-// Byte offsets of the UTF-8 code points of @p s (and its size)
-static std::vector<size_t> CodePoints(const std::string &s) noexcept
-{
-    std::vector<size_t> offsets;
-
-    for (size_t i = 0; i < s.size(); i++)
-        if ((static_cast<unsigned char>(s[i]) & 0xC0) != 0x80)
-            offsets.push_back(i);
-
-    offsets.push_back(s.size());
-    return offsets;
-}
-
-// @p text cut to fit @p width, ending with an ellipsis if cut
-static std::string Elide(const AKText &style, const std::string &text, SkScalar width) noexcept
-{
-    if (TextWidth(style, text) <= width)
-        return text;
-
-    const auto cps { CodePoints(text) };
-    size_t lo { 0 }, hi { cps.size() - 1 };
-
-    // The longest prefix (in code points) that fits with the ellipsis
-    while (lo < hi)
-    {
-        const size_t mid { (lo + hi + 1) / 2 };
-
-        if (TextWidth(style, text.substr(0, cps[mid]) + "…") <= width)
-            lo = mid;
-        else
-            hi = mid - 1;
-    }
-
-    std::string out { text.substr(0, cps[lo]) };
-
-    while (!out.empty() && out.back() == ' ')
-        out.pop_back();
-
-    return out + "…";
-}
-
-// @p text wrapped to @p width (words, then code points if a word doesn't fit), at most @p maxLines
-static std::string Wrap(const AKText &style, const std::string &text, SkScalar width, size_t maxLines) noexcept
-{
-    std::vector<std::string> lines;
-    std::istringstream paragraphs { text };
-    std::string paragraph;
-    bool cut { false };
-
-    while (!cut && std::getline(paragraphs, paragraph))
-    {
-        std::istringstream words { paragraph };
-        std::string word, line;
-
-        const auto push = [&](std::string l){
-            if (lines.size() == maxLines)
-                cut = true;
-            else
-                lines.push_back(std::move(l));
-        };
-
-        while (!cut && words >> word)
-        {
-            const std::string candidate { line.empty() ? word : line + " " + word };
-
-            if (TextWidth(style, candidate) <= width)
-            {
-                line = candidate;
-                continue;
-            }
-
-            if (!line.empty())
-                push(std::move(line));
-
-            line.clear();
-
-            // A word wider than a line: split it
-            while (!cut && TextWidth(style, word) > width)
-            {
-                const auto cps { CodePoints(word) };
-                size_t n { 1 };
-
-                while (n + 1 < cps.size() && TextWidth(style, word.substr(0, cps[n + 1])) <= width)
-                    n++;
-
-                push(word.substr(0, cps[n]));
-                word = word.substr(cps[n]);
-            }
-
-            line = word;
-        }
-
-        if (!cut)
-            push(std::move(line));
-    }
-
-    // Blank lines at the end
-    while (!lines.empty() && lines.back().empty())
-        lines.pop_back();
-
-    if (cut && !lines.empty())
-        lines.back() = Elide(style, lines.back() + " …", width);
-
-    std::string out;
-
-    for (size_t i = 0; i < lines.size(); i++)
-    {
-        if (i > 0)
-            out.push_back('\n');
-
-        out.append(lines[i]);
-    }
-
-    return out;
+    static constexpr const char *Blank { " \t\r\n" };
+    const size_t first { text.find_first_not_of(Blank) };
+    return first == std::string::npos ? std::string() : text.substr(first, text.find_last_not_of(Blank) - first + 1);
 }
 
 NotificationCard::NotificationCard(std::shared_ptr<Notification> notification, Style style, AKNode *parent) noexcept :
@@ -183,7 +54,7 @@ NotificationCard::NotificationCard(std::shared_ptr<Notification> notification, S
     layout().setPadding(YGEdgeAll, Padding);
 
     for (AKNode *n : std::initializer_list<AKNode*>{ &m_row, &m_texts, &m_header, &m_headerSpacer, &m_actions, &m_icon, &m_image })
-        Passive(*n);
+        n->setPassive();
 
     m_row.layout().setGap(YGGutterColumn, Gap);
     m_row.layout().setAlignItems(YGAlignFlexStart);
@@ -210,6 +81,16 @@ NotificationCard::NotificationCard(std::shared_ptr<Notification> notification, S
     SetupText(m_time, SmallFontSize, SkFontStyle::kNormal_Weight, AKTheme::SecondaryLabel);
     SetupText(m_summary, FontSize, SkFontStyle::kSemiBold_Weight, AKTheme::Label);
     SetupText(m_body, FontSize, SkFontStyle::kNormal_Weight, AKTheme::Label);
+
+    // As wide as the card lets them, the rest is cut with an ellipsis
+    m_app.setTruncates(true);
+    m_app.layout().setFlexShrink(1.f);
+    m_time.layout().setFlexShrink(0.f);
+    m_time.layout().setMargin(YGEdgeLeft, 8.f);
+    m_summary.setWraps(true);
+    m_summary.setMaxLines(1);
+    m_body.setWraps(true);
+    m_body.setMaxLines(MaxBodyLines);
 
     m_actions.layout().setGap(YGGutterColumn, 6.f);
     m_actions.layout().setMargin(YGEdgeTop, 10.f);
@@ -255,13 +136,12 @@ void NotificationCard::setNotification(std::shared_ptr<Notification> notificatio
     m_image.setImage(n.picture);
     m_image.setVisible(n.picture != nullptr);
 
-    const SkScalar textWidth { Width - 2 * Padding - IconSize - Gap - (n.picture ? ImageSize + Gap : 0.f) };
-    m_app.setText(Elide(m_app, n.appName.empty() ? "Notification" : n.appName, textWidth - 70.f));
+    m_app.setText(n.appName.empty() ? "Notification" : n.appName);
     updateTime();
 
-    m_summary.setText(Elide(m_summary, n.summary, textWidth));
-    m_summary.setVisible(!n.summary.empty());
-    m_body.setText(Wrap(m_body, n.body, textWidth, MaxBodyLines));
+    m_summary.setText(Trimmed(n.summary));
+    m_summary.setVisible(!m_summary.text().empty());
+    m_body.setText(Trimmed(n.body));
     m_body.setVisible(!m_body.text().empty());
 
     m_buttons.clear();
@@ -348,19 +228,12 @@ void NotificationCard::pointerButtonEvent(const CZPointerButtonEvent &e)
         Later([id]{ GetGazette()->close(id, Notification::CloseReason::Dismissed); });
 }
 
-void NotificationCard::colorSchemeEvent(const CZColorSchemeEvent &e)
-{
-    AKRoundSolidColor::colorSchemeEvent(e);
-    updateColors();
-}
-
 void NotificationCard::updateColors() noexcept
 {
-    const CZColorScheme scheme { colorScheme() };
     // Not tinted while pressed
     const CZAdaptiveColor color { m_style == Style::Banner ? CZAdaptiveColor(0) : ListColor };
-    setBackgroundColor(color.resolve(scheme));
-    m_shadow.setColor((m_style == Style::Banner ? BannerShadowColor : ListShadowColor).resolve(scheme));
+    setBackgroundColor(color);
+    m_shadow.setColor(m_style == Style::Banner ? BannerShadowColor : ListShadowColor);
 }
 
 /* --------------------------------------- CloseButton --------------------------------------- */
@@ -379,7 +252,7 @@ NotificationCard::CloseButton::CloseButton(AKNode *parent) noexcept :
     layout().setHeight(Size);
     layout().setJustifyContent(YGJustifyCenter);
     layout().setAlignItems(YGAlignCenter);
-    Passive(m_icon);
+    m_icon.setPassive();
     updateColors();
 }
 
@@ -415,16 +288,9 @@ void NotificationCard::CloseButton::pointerButtonEvent(const CZPointerButtonEven
     updateColors();
 }
 
-void NotificationCard::CloseButton::colorSchemeEvent(const CZColorSchemeEvent &e)
-{
-    AKRoundSolidColor::colorSchemeEvent(e);
-    updateColors();
-}
-
 void NotificationCard::CloseButton::updateColors() noexcept
 {
-    const CZColorScheme scheme { colorScheme() };
-    setBackgroundColor((m_pressed ? ClosePressedColor : m_hover ? CloseHoverColor : CloseColor).resolve(scheme));
-    m_shadow.setColor(ListShadowColor.resolve(scheme));
-    m_icon.setColor((m_hover ? AKTheme::Label : AKTheme::SecondaryLabel).resolve(scheme));
+    setBackgroundColor(m_pressed ? ClosePressedColor : m_hover ? CloseHoverColor : CloseColor);
+    m_shadow.setColor(ListShadowColor);
+    m_icon.setColor(m_hover ? AKTheme::Label : AKTheme::SecondaryLabel);
 }

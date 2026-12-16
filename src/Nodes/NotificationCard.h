@@ -64,7 +64,6 @@ public:
 
 protected:
     void pointerButtonEvent(const CZPointerButtonEvent &e) override;
-    void colorSchemeEvent(const CZColorSchemeEvent &e) override;
 
 private:
     // A round × (a solid circle with a soft shadow)
@@ -78,7 +77,6 @@ private:
         void pointerEnterEvent(const CZPointerEnterEvent &e) override;
         void pointerLeaveEvent(const CZPointerLeaveEvent &e) override;
         void pointerButtonEvent(const CZPointerButtonEvent &e) override;
-        void colorSchemeEvent(const CZColorSchemeEvent &e) override;
     private:
         void updateColors() noexcept;
         AKBackgroundBoxShadowEffect m_shadow;

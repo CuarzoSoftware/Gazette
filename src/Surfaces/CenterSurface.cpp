@@ -38,29 +38,9 @@ static constexpr SkScalar HeaderHeight { 28.f }; // Fixed: Clear All comes and g
 static const CZAdaptiveColor CardColor { 0x80FFFFFF, 0x2EFFFFFF };
 static const CZAdaptiveColor BadgeOffColor { 0x1F000000, 0x2EFFFFFF };
 
-static void Passive(AKNode &node) noexcept
-{
-    const SkRegion empty;
-    node.setInputRegion(&empty);
-}
-
-// AKRenderable opacity is per node: applied to every node of the tree, and to their background
-// effects (e.g. the card's shadow, which isn't one of its children)
-static void SetTreeOpacity(AKNode &node, SkScalar opacity) noexcept
-{
-    if (auto *renderable { dynamic_cast<AKRenderable*>(&node) })
-        renderable->setOpacity(opacity);
-
-    for (AKBackgroundEffect *effect : node.backgroundEffects())
-        effect->setOpacity(opacity);
-
-    for (AKNode *child : node.children(true))
-        SetTreeOpacity(*child, opacity);
-}
-
 static void SetupText(AKText &text, SkScalar size, SkFontStyle::Weight weight, CZAdaptiveColor color) noexcept
 {
-    Passive(text);
+    text.setPassive();
     text.setFontSize(size);
     text.setFontStyle(SkFontStyle(weight, SkFontStyle::kNormal_Width, SkFontStyle::kUpright_Slant));
     text.setTextColor(color);
@@ -68,19 +48,13 @@ static void SetupText(AKText &text, SkScalar size, SkFontStyle::Weight weight, C
 
 CenterSurface::Card::Card(AKNode *parent) noexcept : AKRoundSolidColor(0, CZBorderRadius::Make(12), parent)
 {
-    Passive(*this);
-    updateColors();
-}
-
-void CenterSurface::Card::colorSchemeEvent(const CZColorSchemeEvent &e)
-{
-    AKRoundSolidColor::colorSchemeEvent(e);
+    this->setPassive();
     updateColors();
 }
 
 void CenterSurface::Card::updateColors() noexcept
 {
-    setBackgroundColor(CardColor.resolve(colorScheme()));
+    setBackgroundColor(CardColor);
 }
 
 CenterSurface::CenterSurface() noexcept
@@ -111,8 +85,8 @@ CenterSurface::CenterSurface() noexcept
     m_header.layout().setHeight(HeaderHeight);
     m_header.layout().setPadding(YGEdgeHorizontal, 4.f);
     m_header.layout().setMargin(YGEdgeHorizontal, Padding);
-    Passive(m_header);
-    Passive(m_headerSpacer);
+    m_header.setPassive();
+    m_headerSpacer.setPassive();
     m_headerSpacer.layout().setFlex(1.f);
     SetupText(m_title, 17.f, SkFontStyle::kBold_Weight, AKTheme::Label);
     m_clear.layout().setHeight(24.f);
@@ -130,13 +104,13 @@ CenterSurface::CenterSurface() noexcept
     m_dndCard.layout().setAlignItems(YGAlignCenter);
     m_dndCard.layout().setPadding(YGEdgeAll, 10.f);
     m_dndCard.layout().setGap(YGGutterColumn, 10.f);
-    Passive(m_dndBadge);
+    m_dndBadge.setPassive();
     m_dndBadge.layout().setWidth(30.f);
     m_dndBadge.layout().setHeight(30.f);
     m_dndBadge.layout().setJustifyContent(YGJustifyCenter);
     m_dndBadge.layout().setAlignItems(YGAlignCenter);
-    Passive(m_dndIcon);
-    Passive(m_dndTexts);
+    m_dndIcon.setPassive();
+    m_dndTexts.setPassive();
     m_dndTexts.layout().setFlex(1.f);
     SetupText(m_dndTitle, 13.f, SkFontStyle::kSemiBold_Weight, AKTheme::Label);
     SetupText(m_dndSubtitle, 11.5f, SkFontStyle::kNormal_Weight, AKTheme::SecondaryLabel);
@@ -152,7 +126,7 @@ CenterSurface::CenterSurface() noexcept
     m_list.layout().setPadding(YGEdgeHorizontal, Padding);
     m_list.layout().setPadding(YGEdgeTop, NotificationCard::CloseOverhang);
     m_list.layout().setGap(YGGutterRow, ListGap);
-    Passive(m_list);
+    m_list.setPassive();
     SetupText(m_empty, 13.f, SkFontStyle::kMedium_Weight, AKTheme::SecondaryLabel);
     m_empty.layout().setAlignSelf(YGAlignCenter);
     m_empty.layout().setMargin(YGEdgeTop, 24.f);
@@ -317,7 +291,7 @@ void CenterSurface::addCard(NotificationCard *card) noexcept
 
         // Fades in a bit behind, visible once mostly in place
         a->opacity = SkScalar(CZEase::InOutQuad(std::clamp((t - 0.15) / 0.85, 0.0, 1.0)));
-        SetTreeOpacity(c, a->opacity);
+        c.setTreeOpacity(a->opacity);
         update();
     }};
 
@@ -345,7 +319,7 @@ void CenterSurface::finishAdding(NotificationCard *card) noexcept
 
     (*it)->anim.pause();
     card->layout().setMargin(YGEdgeTop, 0.f);
-    SetTreeOpacity(*card, 1.f);
+    card->setTreeOpacity(1.f);
     m_adding.erase(it);
     update();
 }
@@ -375,15 +349,14 @@ void CenterSurface::removeCard(std::unique_ptr<NotificationCard> card, bool coll
     r->opacity = opacity;
     r->collapse = collapse;
     r->card->setHovered(false);
-    const SkRegion empty;
-    r->card->setInputRegion(&empty);
+    r->card->setPassive();
 
     const auto apply { [this, r](Float64 t){
         NotificationCard &c { *r->card };
 
         if (!r->collapse)
         {
-            SetTreeOpacity(c, r->opacity * (1.f - SkScalar(CZEase::InOutQuad(t))));
+            c.setTreeOpacity(r->opacity * (1.f - SkScalar(CZEase::InOutQuad(t))));
             update();
             return;
         }
@@ -391,7 +364,7 @@ void CenterSurface::removeCard(std::unique_ptr<NotificationCard> card, bool coll
         // Its room closes, slowly at first: it goes up under the previous card, already faded
         // out by then (it's drawn over it)
         SetRoom(c, r->room * (1.f - SkScalar(CZEase::InOutCubic(t))));
-        SetTreeOpacity(c, r->opacity * (1.f - SkScalar(CZEase::InOutQuad(std::clamp(t / 0.5, 0.0, 1.0)))));
+        c.setTreeOpacity(r->opacity * (1.f - SkScalar(CZEase::InOutQuad(std::clamp(t / 0.5, 0.0, 1.0)))));
         update();
     }};
 
@@ -426,8 +399,8 @@ void CenterSurface::updateState() noexcept
         m_dndSwitch.setOn(dnd);
 
     m_dndSubtitle.setText(dnd ? "On: no banners" : "Off");
-    m_dndBadge.setBackgroundColor((dnd ? AKTheme::SystemIndigo : BadgeOffColor).resolve(colorScheme()));
-    m_dndIcon.setColor((dnd ? AKTheme::White : AKTheme::Label).resolve(colorScheme()));
+    m_dndBadge.setBackgroundColor(dnd ? AKTheme::SystemIndigo : BadgeOffColor);
+    m_dndIcon.setColor(dnd ? AKTheme::White : AKTheme::Label);
 }
 
 void CenterSurface::updateHover() noexcept

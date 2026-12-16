@@ -58,9 +58,7 @@ private:
     {
     public:
         Card(AKNode *parent) noexcept;
-    protected:
-        void colorSchemeEvent(const CZColorSchemeEvent &e) override;
-    private:
+        private:
         void updateColors() noexcept;
     };
 
