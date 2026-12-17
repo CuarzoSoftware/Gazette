@@ -77,6 +77,7 @@ CenterSurface::CenterSurface() noexcept
     m_panel.layout().setPosition(YGEdgeBottom, Margin);
     m_panel.layout().setPosition(YGEdgeRight, Margin);
     m_panel.layout().setWidth(PanelWidth);
+    m_panel.setBorderRadius(CZBorderRadius::Make(PanelRadius)); // Opaque without blur: rounded like its blur mask
     m_panel.layout().setPadding(YGEdgeVertical, Padding);
     m_panel.layout().setGap(YGGutterRow, Gap);
 

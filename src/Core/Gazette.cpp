@@ -305,10 +305,27 @@ void Gazette::invoke(UInt32 id, const std::string &action) noexcept
     if (!n)
         return;
 
-    server->emitActionInvoked(id, action);
+    // With a token from the click, so the app can bring its window forward (ActivationToken)
+    const auto tell { [self = CZWeak<Gazette>(this), id, action](const std::string &token){
+        if (!self)
+            return;
 
-    if (!n->resident)
-        close(id, Notification::CloseReason::Dismissed);
+        const auto n { self->find(id) };
+
+        if (!n)
+            return;
+
+        self->server->emitActivationToken(id, token);
+        self->server->emitActionInvoked(id, action);
+
+        if (!n->resident)
+            self->close(id, Notification::CloseReason::Dismissed);
+    } };
+
+    if (auto app { MApp::Get() })
+        app->requestActivationToken(tell, n->desktopEntry);
+    else
+        tell({});
 }
 
 void Gazette::bannerExpired(UInt32 id) noexcept
