@@ -45,6 +45,8 @@ public:
 
     /// Newest first.
     const std::list<std::shared_ptr<Notification>> &notifications() const noexcept { return m_notifications; }
+    /// The ones that stay in the center (not transient) and were never seen in it.
+    UInt32 unseenCount() const noexcept;
     /// The notification with that id, nullptr if it's not there (anymore).
     std::shared_ptr<Notification> find(UInt32 id) const noexcept;
 
@@ -105,7 +107,7 @@ public:
     /// Loads a themed icon by name.
     std::shared_ptr<RImage> loadIcon(const std::string &name, Int32 size) noexcept;
 
-    /// Center shown, Do Not Disturb or the count changed (see SVNotificationsServer::emitCenterState()).
+    /// Center shown, Do Not Disturb, the count or the unseen ones changed (see SVNotificationsServer::emitCenterState()).
     CZSignal<> onStateChanged;
 
     /// A notification was added, replaced or removed.

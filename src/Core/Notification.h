@@ -27,6 +27,7 @@ struct Notification : public SVNotification
     UInt32 id { 0 };                 ///< Never 0 (Notify's replaces_id uses it for "none")
     std::shared_ptr<RImage> picture; ///< The image (image-data / image-path hint), shown at the right
     std::shared_ptr<RImage> icon;    ///< The app's icon
+    bool seen { false };             ///< The notification center was shown with it
     std::chrono::system_clock::time_point time; ///< When it was sent (or replaced)
 
     /// "now", "5m ago", "2h ago", else the date

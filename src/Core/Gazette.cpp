@@ -60,7 +60,7 @@ Gazette::Gazette() noexcept
     handlers.centerState = [this]{
         const bool shown { centerShown() };
         MScreen *screen { shown ? center->screen() : nullptr };
-        return SVNotificationsServer::CenterState { shown, m_dnd, UInt32(m_notifications.size()), screen ? screen->props().name : std::string() };
+        return SVNotificationsServer::CenterState { shown, m_dnd, UInt32(m_notifications.size()), screen ? screen->props().name : std::string(), unseenCount() };
     };
     handlers.toggleCenter = [this](const std::string &screen){ toggleCenter(screen); };
     handlers.showCenter = [this](const std::string &screen){ showCenter(screen); };
@@ -226,6 +226,11 @@ UInt32 Gazette::notify(const SVNotification &sent) noexcept
     return add(n, n->replaces);
 }
 
+UInt32 Gazette::unseenCount() const noexcept
+{
+    return UInt32(std::count_if(m_notifications.begin(), m_notifications.end(), [](const auto &n){ return !n->seen && !n->transient; }));
+}
+
 std::shared_ptr<Notification> Gazette::find(UInt32 id) const noexcept
 {
     for (const auto &n : m_notifications)
@@ -239,6 +244,7 @@ UInt32 Gazette::add(std::shared_ptr<Notification> n, UInt32 replacesId) noexcept
 {
     n->time = std::chrono::system_clock::now();
     n->icon = loadAppIcon(*n);
+    n->seen = centerShown();
 
     // Replacing one still there: same id and place in the list, its banner updated
     if (replacesId != 0)
@@ -363,6 +369,10 @@ void Gazette::showCenter(const std::string &screen) noexcept
     // The banners are in the list too
     for (auto &b : banners)
         b->hideAll();
+
+    for (const auto &n : m_notifications)
+        n->seen = true;
+
     center->show(screenNamed(screen));
     onStateChanged.notify();
 }
