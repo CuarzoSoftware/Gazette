@@ -7,6 +7,7 @@
 #include <CZ/Core/CZSignal.h>
 #include <filesystem>
 #include <list>
+#include <map>
 #include <memory>
 #include <vector>
 
@@ -26,6 +27,12 @@ class CenterSurface;
  *   the notification stays in the notification center.
  * - The notification center (see CenterSurface) slides from the right: Do Not Disturb and the
  *   list. Toggled by Firmament's notifications button (org.cuarzo.Gazette.ToggleCenter, see SVNotificationsServer).
+ *
+ * Apps must say who they are (the desktop-entry hint, or an app name that is a desktop file's):
+ * the others are refused. The first notification of an app asks whether it may send them (Allow,
+ * Don't Allow), like macOS: it waits for the answer meanwhile. The answers are SVNotificationApps
+ * (System Settings' Notifications pane changes them). Cuarzo's apps (org.cuarzo.*) are allowed
+ * without asking.
  *
  * Do Not Disturb is saved to ~/.config/cz-gazette/gazette.conf. Opening Exposé or switching
  * workspaces (Crystals' ExposeChanged and WorkspaceChanged signals) hides the notification center.
@@ -114,6 +121,24 @@ public:
     CZSignal<> onNotificationsChanged;
 
 private:
+    /// The desktop file id of the app @p sent is from (empty: unknown, refused).
+    std::string appIdOf(const SVNotification &sent) const noexcept;
+    /// What notify() shows: plain text, the app's name, the picture.
+    std::shared_ptr<Notification> prepare(const SVNotification &sent) noexcept;
+    UInt32 nextId() noexcept;
+    /// Asks whether @p appId may send notifications (a notification of Gazette's own).
+    void askPermission(const std::string &appId) noexcept;
+    /// The answer: its waiting notifications are shown or dropped.
+    void answer(const std::string &appId, bool allow) noexcept;
+
+    // An app's notifications waiting for the answer (see askPermission())
+    struct Pending
+    {
+        UInt32 promptId { 0 };
+        std::vector<std::shared_ptr<Notification>> notifications;
+    };
+    std::map<std::string, Pending> m_pending;
+
     static std::filesystem::path SettingsPath() noexcept;
     void loadSettings() noexcept;
     void saveSettings() noexcept;

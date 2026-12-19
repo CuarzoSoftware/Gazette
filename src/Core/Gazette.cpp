@@ -8,6 +8,8 @@
 #include <CZ/XDG/XDGKit.h>
 #include <CZ/XDG/XDGDesktopEntry.h>
 #include <CZ/XDG/XDGINI.h>
+#include <CZ/Services/SVNotificationApps.h>
+#include <CZ/Core/CZWeak.h>
 #include <CZ/AssetBroker/ABCore.h>
 #include <CZ/AssetBroker/ABIconKey.h>
 #include <CZ/Ream/RCore.h>
@@ -194,7 +196,25 @@ static std::shared_ptr<RImage> LoadImagePath(std::string path) noexcept
     return {};
 }
 
-UInt32 Gazette::notify(const SVNotification &sent) noexcept
+std::string Gazette::appIdOf(const SVNotification &sent) const noexcept
+{
+    if (!xdgkit)
+        return {};
+
+    // The desktop-entry hint
+    if (!sent.desktopEntry.empty())
+        if (auto entry { xdgkit->desktopEntry(sent.desktopEntry) })
+            return entry->id;
+
+    // An app name that is a desktop file's (e.g. "firefox"), or names its program, as for windows
+    if (!sent.appName.empty())
+        if (auto entry { xdgkit->desktopEntryForWindow(sent.appName) })
+            return entry->id;
+
+    return {};
+}
+
+std::shared_ptr<Notification> Gazette::prepare(const SVNotification &sent) noexcept
 {
     auto n { std::make_shared<Notification>() };
     static_cast<SVNotification&>(*n) = sent;
@@ -223,7 +243,111 @@ UInt32 Gazette::notify(const SVNotification &sent) noexcept
         if (auto entry { xdgkit->desktopEntry(n->desktopEntry) })
             n->appName = entry->name;
 
-    return add(n, n->replaces);
+    return n;
+}
+
+UInt32 Gazette::nextId() noexcept
+{
+    // Never 0 (it means "none" in Notify's replaces_id)
+    if (++m_lastId == 0)
+        m_lastId = 1;
+
+    return m_lastId;
+}
+
+UInt32 Gazette::notify(const SVNotification &sent) noexcept
+{
+    const std::string appId { appIdOf(sent) };
+
+    if (appId.empty())
+    {
+        Log(CZWarning, CZLN, "Refused a notification of an unknown app (\"{}\", no desktop-entry hint): {}", sent.appName, sent.summary);
+        return 0;
+    }
+
+    auto n { prepare(sent) };
+    n->desktopEntry = appId; // Its icon, name and activation
+
+    auto apps { SVNotificationApps::Load() };
+    auto permission { apps.permission(appId) };
+
+    // Cuarzo's own apps
+    if (permission == SVNotificationApps::Permission::Ask && appId.starts_with("org.cuarzo."))
+    {
+        apps.set(appId, true);
+        apps.save();
+        permission = SVNotificationApps::Permission::Allowed;
+    }
+
+    switch (permission)
+    {
+    case SVNotificationApps::Permission::Allowed:
+        return add(n, n->replaces);
+    case SVNotificationApps::Permission::Denied:
+    {
+        // Dropped, but its app is told as if it went away
+        const UInt32 id { nextId() };
+        CZTimer::OneShot(0, [self = CZWeak<Gazette>(this), id](CZTimer*){
+            if (self)
+                self->server->emitClosed(id, Notification::CloseReason::Undefined);
+        });
+        return id;
+    }
+    case SVNotificationApps::Permission::Ask:
+        break;
+    }
+
+    // Waits for the answer (with the id it'll have)
+    n->id = nextId();
+    auto &pending { m_pending[appId] };
+    pending.notifications.push_back(n);
+
+    if (pending.promptId == 0 || !find(pending.promptId))
+        askPermission(appId);
+
+    return n->id;
+}
+
+void Gazette::askPermission(const std::string &appId) noexcept
+{
+    auto p { std::make_shared<Notification>() };
+    std::string name { appId };
+
+    if (auto entry { xdgkit ? xdgkit->desktopEntry(appId) : nullptr }; entry && !entry->name.empty())
+        name = entry->name;
+
+    p->desktopEntry = appId; // Its icon
+    p->appName = name;
+    p->summary = "\u201C" + name + "\u201D Notifications";
+    p->body = "Would like to send you notifications. They may include alerts and sounds, and can be changed in System Settings.";
+    p->actions = { { "allow", "Allow" }, { "deny", "Don't Allow" } };
+    p->urgency = SVNotification::Urgency::Critical; // Its banner stays until answered
+    p->permissionFor = appId;
+    m_pending[appId].promptId = add(p, 0);
+}
+
+void Gazette::answer(const std::string &appId, bool allow) noexcept
+{
+    auto apps { SVNotificationApps::Load() };
+    apps.set(appId, allow);
+    apps.save();
+    Log(CZInfo, CZLN, "{} {} to send notifications", appId, allow ? "allowed" : "not allowed");
+
+    const auto it { m_pending.find(appId) };
+
+    if (it == m_pending.end())
+        return;
+
+    Pending pending { std::move(it->second) };
+    m_pending.erase(it);
+
+    for (auto &n : pending.notifications)
+    {
+        if (allow)
+            add(n, n->replaces);
+        else
+            server->emitClosed(n->id, Notification::CloseReason::Undefined);
+    }
 }
 
 UInt32 Gazette::unseenCount() const noexcept
@@ -264,11 +388,10 @@ UInt32 Gazette::add(std::shared_ptr<Notification> n, UInt32 replacesId) noexcept
         }
     }
 
-    // Never 0 (it means "none" in Notify's replaces_id)
-    if (++m_lastId == 0)
-        m_lastId = 1;
+    // Its own, else a new one (one waiting for permission got it already)
+    if (n->id == 0 || find(n->id))
+        n->id = nextId();
 
-    n->id = m_lastId;
     m_notifications.push_front(n);
 
     // Do Not Disturb: only to the center (critical ones too, like macOS's Focus by default)
@@ -290,10 +413,25 @@ void Gazette::close(UInt32 id, Notification::CloseReason reason) noexcept
     if (it == m_notifications.end())
         return;
 
+    const std::string permissionFor { (*it)->permissionFor };
     m_notifications.erase(it);
     for (auto &b : banners)
         b->remove(id);
-    server->emitClosed(id, reason);
+
+    // Gazette's own question, closed without an answer: asked again with the app's next one
+    if (!permissionFor.empty())
+    {
+        if (auto p { m_pending.find(permissionFor) }; p != m_pending.end() && p->second.promptId == id)
+        {
+            for (auto &n : p->second.notifications)
+                server->emitClosed(n->id, Notification::CloseReason::Undefined);
+
+            m_pending.erase(p);
+        }
+    }
+    else
+        server->emitClosed(id, reason);
+
     onNotificationsChanged.notify();
     onStateChanged.notify();
 }
@@ -304,6 +442,20 @@ void Gazette::invoke(UInt32 id, const std::string &action) noexcept
 
     if (!n)
         return;
+
+    // Gazette's own question (clicking it elsewhere answers nothing)
+    if (!n->permissionFor.empty())
+    {
+        if (action == "allow" || action == "deny")
+        {
+            const std::string appId { n->permissionFor };
+            n->permissionFor.clear(); // Answered: closing it doesn't drop the waiting ones
+            answer(appId, action == "allow");
+            close(id, Notification::CloseReason::Dismissed);
+        }
+
+        return;
+    }
 
     // With a token from the click, so the app can bring its window forward (ActivationToken)
     const auto tell { [self = CZWeak<Gazette>(this), id, action](const std::string &token){
