@@ -1,6 +1,7 @@
 #include <Surfaces/CenterSurface.h>
 #include <Core/Gazette.h>
 #include <CZ/Marco/MScreen.h>
+#include <CZ/Marco/MApp.h>
 #include <CZ/AK/AKApp.h>
 #include <CZ/AK/AKTheme.h>
 #include <CZ/AK/Effects/AKBackgroundEffect.h>
@@ -81,7 +82,7 @@ CenterSurface::CenterSurface() noexcept
     m_panel.layout().setPadding(YGEdgeVertical, Padding);
     m_panel.layout().setGap(YGGutterRow, Gap);
 
-    // Header: title and Clear All
+    // Header: title, Clear All and Settings
     m_header.layout().setAlignItems(YGAlignCenter);
     m_header.layout().setHeight(HeaderHeight);
     m_header.layout().setPadding(YGEdgeHorizontal, 4.f);
@@ -97,6 +98,16 @@ CenterSurface::CenterSurface() noexcept
     m_clear.onClick.subscribe(this, [](const CZPointerButtonEvent &e){
         if (!e.pressed)
             CZTimer::OneShot(0, [](CZTimer*){ GetGazette()->clearAll(); });
+    });
+    m_settings.layout().setMargin(YGEdgeLeft, 6.f);
+    m_settings.onClick.subscribe(this, [this](const CZPointerButtonEvent &e){
+        if (e.pressed)
+            return;
+
+        hide();
+
+        if (auto app { MApp::Get() })
+            app->launch({ "cz-settings", "notifications" });
     });
 
     // Do Not Disturb

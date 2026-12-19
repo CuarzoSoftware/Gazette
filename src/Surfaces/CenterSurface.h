@@ -10,6 +10,7 @@
 #include <CZ/AK/Nodes/AKText.h>
 #include <CZ/AK/Nodes/AKButton.h>
 #include <CZ/AK/Nodes/AKFontIcon.h>
+#include <CZ/AK/Nodes/AKIconButton.h>
 #include <CZ/AK/Nodes/AKRoundSolidColor.h>
 #include <CZ/Core/CZTimer.h>
 #include <CZ/Core/CZLinearAnimation.h>
@@ -22,8 +23,8 @@
  * @brief The notification center: a rounded panel sliding in from the right edge of the screen,
  *        over a subtle blur.
  *
- * From top to bottom: the title and Clear All, the Do Not Disturb toggle, and every notification
- * (newest first, scrollable). A layer surface (overlay layer, below the top bar's exclusive zone)
+ * From top to bottom: the title, Clear All and a button opening Settings › Notifications, the Do
+ * Not Disturb toggle, and every notification (newest first, scrollable). A layer surface (overlay layer, below the top bar's exclusive zone)
  * covering the screen while shown: only the panel is drawn (and blurred), clicking elsewhere or
  * pressing Escape hides it.
  */
@@ -74,6 +75,7 @@ private:
     AKText m_title { "Notifications", &m_header };
     AKContainer m_headerSpacer { YGFlexDirectionRow, false, &m_header };
     AKButton m_clear { "Clear All", &m_header };
+    AKIconButton m_settings { "settings", 24, &m_header }; // Settings › Notifications
     Card m_dndCard { &m_panel };
     AKRoundSolidColor m_dndBadge { 0, CZBorderRadius::Make(15), &m_dndCard };
     AKFontIcon m_dndIcon { "bedtime", 18, &m_dndBadge };
