@@ -10,12 +10,6 @@ namespace CZ { class RImage; }
 
 using namespace CZ;
 
-/// The icon theme looked up first (apps' icons)
-#define DEFAULT_ICON_THEME "WhiteSur-light"
-
-/// Looked up when DEFAULT_ICON_THEME lacks an icon (WhiteSur-light doesn't inherit it)
-#define FALLBACK_ICON_THEME "WhiteSur"
-
 /**
  * @brief A notification as Gazette shows it (see Gazette::notify()).
  *

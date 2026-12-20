@@ -592,7 +592,7 @@ std::shared_ptr<RImage> Gazette::loadIcon(const std::string &name, Int32 size) n
     ABIconKey key;
     key.names = { name };
     key.size = size;
-    key.themes = { DEFAULT_ICON_THEME, FALLBACK_ICON_THEME, "" };
+    key.themes = ABIconKey::DesktopThemes();
     return ab->icon(key, { size, size });
 }
 
@@ -626,7 +626,7 @@ std::shared_ptr<RImage> Gazette::loadAppIcon(const Notification &n) noexcept
 
     ABIconKey key;
     key.size = size;
-    key.themes = { DEFAULT_ICON_THEME, FALLBACK_ICON_THEME, "" };
+    key.themes = ABIconKey::DesktopThemes();
     key.appId = n.desktopEntry;
 
     if (!icon.empty())
